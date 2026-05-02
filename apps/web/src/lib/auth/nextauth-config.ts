@@ -38,7 +38,10 @@ const AUDIENCE = "convex";
 
 const providers: Provider[] = [Google];
 
-if (process.env.AUTO_LOGIN_EMAIL) {
+// Auto-login for development: support both AUTO_LOGIN_EMAIL and NEXT_PUBLIC_AUTO_LOGIN_EMAIL
+const autoLoginEmail = process.env.AUTO_LOGIN_EMAIL || process.env.NEXT_PUBLIC_AUTO_LOGIN_EMAIL;
+
+if (autoLoginEmail) {
   providers.push(
     Credentials({
       credentials: {
@@ -47,6 +50,8 @@ if (process.env.AUTO_LOGIN_EMAIL) {
       authorize: async (credentials) => {
         const email = String(credentials.email ?? "");
         if (!email) return null;
+        // Only allow auto-login with the configured email
+        if (email !== autoLoginEmail) return null;
         return { id: email, email, name: email.split("@")[0] };
       },
     }),

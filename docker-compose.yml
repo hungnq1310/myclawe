@@ -13,6 +13,9 @@ services:
       - SQUADHUB_URL=http://squadhub:18789
       - SQUADHUB_TOKEN=${SQUADHUB_TOKEN}
       - SQUADHUB_STATE_DIR=/squadhub-data/config
+      - NEXT_PUBLIC_AUTO_LOGIN_EMAIL=${NEXT_PUBLIC_AUTO_LOGIN_EMAIL:-dev@clawe.local}
+      - NEXTAUTH_SECRET=${NEXTAUTH_SECRET:-clawe-dev-secret-change-in-production}
+      - NEXTAUTH_URL=${NEXTAUTH_URL:-http://localhost:3000}
     volumes:
       - squadhub-data:/squadhub-data:ro
     depends_on:
@@ -29,8 +32,12 @@ services:
     environment:
       - SQUADHUB_TOKEN=${SQUADHUB_TOKEN}
       - CONVEX_URL=${CONVEX_URL}
+    ports:
+      - "18790:18789"
     volumes:
-      - squadhub-data:/data
+      - ./.squadhub:/data
+      - ./.squadhub/logs:/tmp/openclaw
+      - .:/home/ubuntu/clawe
     healthcheck:
       test: ["CMD", "wget", "-q", "--spider", "http://localhost:18789/health"]
       interval: 5s
