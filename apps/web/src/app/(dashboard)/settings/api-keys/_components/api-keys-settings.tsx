@@ -31,6 +31,10 @@ interface KeyRowProps {
   onValidate: () => void;
   onSave: () => void;
   isSaving: boolean;
+  baseUrlValue?: string;
+  onBaseUrlChange?: (value: string) => void;
+  showBaseUrl?: boolean;
+  baseUrlPlaceholder?: string;
 }
 
 const KeyRow = ({
@@ -49,6 +53,10 @@ const KeyRow = ({
   onValidate,
   onSave,
   isSaving,
+  baseUrlValue,
+  onBaseUrlChange,
+  showBaseUrl,
+  baseUrlPlaceholder,
 }: KeyRowProps) => {
   const [showKey, setShowKey] = useState(false);
 
@@ -119,7 +127,12 @@ const KeyRow = ({
           variant="outline"
           size="sm"
           onClick={onValidate}
-          disabled={!inputValue || isValidating || isValid === true}
+          disabled={
+            !inputValue ||
+            (showBaseUrl && !baseUrlValue) ||
+            isValidating ||
+            isValid === true
+          }
           className="shrink-0"
         >
           {isValidating ? (
@@ -131,6 +144,15 @@ const KeyRow = ({
           )}
         </Button>
       </div>
+      {showBaseUrl && onBaseUrlChange && baseUrlPlaceholder && (
+        <Input
+          type="text"
+          placeholder={baseUrlPlaceholder}
+          value={baseUrlValue}
+          onChange={(e) => onBaseUrlChange(e.target.value)}
+          className="max-w-sm"
+        />
+      )}
       {validationError && (
         <p className="text-destructive text-sm">{validationError}</p>
       )}
@@ -177,10 +199,19 @@ export const ApiKeysSettings = () => {
 
   const [editingAnthropic, setEditingAnthropic] = useState(false);
   const [editingOpenai, setEditingOpenai] = useState(false);
+  const [editingGemini, setEditingGemini] = useState(false);
+  const [editingOpenaiCompatible, setEditingOpenaiCompatible] = useState(false);
   const [anthropicKey, setAnthropicKey] = useState("");
   const [openaiKey, setOpenaiKey] = useState("");
+  const [geminiKey, setGeminiKey] = useState("");
+  const [openaiCompatibleKey, setOpenaiCompatibleKey] = useState("");
+  const [openaiCompatibleBaseUrl, setOpenaiCompatibleBaseUrl] = useState("");
   const [anthropicValid, setAnthropicValid] = useState<boolean | null>(null);
   const [openaiValid, setOpenaiValid] = useState<boolean | null>(null);
+  const [geminiValid, setGeminiValid] = useState<boolean | null>(null);
+  const [openaiCompatibleValid, setOpenaiCompatibleValid] = useState<
+    boolean | null
+  >(null);
   const isCloud = config.isCloud;
 
   const anthropicValidation = useMutation({
@@ -207,6 +238,37 @@ export const ApiKeysSettings = () => {
     },
     onSuccess: () => setOpenaiValid(true),
     onError: () => setOpenaiValid(false),
+  });
+
+  const geminiValidation = useMutation({
+    mutationFn: async (apiKey: string) => {
+      const { data } = await apiClient.post<{
+        valid: boolean;
+        error?: string;
+      }>("/api/tenant/validate-key", { provider: "gemini", apiKey });
+      if (!data.valid) throw new Error(data.error || "Invalid API key");
+      return data;
+    },
+    onSuccess: () => setGeminiValid(true),
+    onError: () => setGeminiValid(false),
+  });
+
+  const openaiCompatibleValidation = useMutation({
+    mutationFn: async (params: { apiKey: string; baseUrl: string }) => {
+      const { data } = await apiClient.post<{
+        valid: boolean;
+        error?: string;
+      }>("/api/tenant/validate-key", {
+        provider: "openai-compatible",
+        apiKey: params.apiKey,
+        baseUrl: params.baseUrl,
+      });
+      if (!data.valid)
+        throw new Error(data.error || "Invalid API key or base URL");
+      return data;
+    },
+    onSuccess: () => setOpenaiCompatibleValid(true),
+    onError: () => setOpenaiCompatibleValid(false),
   });
 
   const anthropicSave = useMutation({
@@ -246,6 +308,56 @@ export const ApiKeysSettings = () => {
     },
     onError: (error) => {
       toast.error(error.message || "Failed to save OpenAI API key");
+    },
+  });
+
+  const geminiSave = useMutation({
+    mutationFn: async (key: string) => {
+      await setApiKeysMutation({ geminiApiKey: key });
+      await patchApiKeys(undefined, undefined, key);
+      if (isCloud) {
+        await apiClient.post("/api/tenant/squadhub/restart");
+      }
+    },
+    onSuccess: () => {
+      setEditingGemini(false);
+      setGeminiKey("");
+      setGeminiValid(null);
+      geminiValidation.reset();
+      toast.success("Gemini API key saved and applied");
+    },
+    onError: (error) => {
+      toast.error(error.message || "Failed to save Gemini API key");
+    },
+  });
+
+  const openaiCompatibleSave = useMutation({
+    mutationFn: async (params: { key: string; baseUrl: string }) => {
+      await setApiKeysMutation({
+        openaiCompatibleApiKey: params.key,
+        openaiCompatibleBaseUrl: params.baseUrl,
+      });
+      await patchApiKeys(
+        undefined,
+        undefined,
+        undefined,
+        params.key,
+        params.baseUrl,
+      );
+      if (isCloud) {
+        await apiClient.post("/api/tenant/squadhub/restart");
+      }
+    },
+    onSuccess: () => {
+      setEditingOpenaiCompatible(false);
+      setOpenaiCompatibleKey("");
+      setOpenaiCompatibleBaseUrl("");
+      setOpenaiCompatibleValid(null);
+      openaiCompatibleValidation.reset();
+      toast.success("OpenAI-compatible provider saved and applied");
+    },
+    onError: (error) => {
+      toast.error(error.message || "Failed to save OpenAI-compatible provider");
     },
   });
 
@@ -322,6 +434,85 @@ export const ApiKeysSettings = () => {
           onValidate={() => openaiValidation.mutate(openaiKey)}
           onSave={() => openaiSave.mutate(openaiKey)}
           isSaving={openaiSave.isPending}
+        />
+
+        <KeyRow
+          label="Google Gemini"
+          maskedValue={apiKeys.geminiApiKey ?? undefined}
+          placeholder="AIza..."
+          isEditing={editingGemini}
+          onEdit={() => setEditingGemini(true)}
+          onCancel={() => {
+            setEditingGemini(false);
+            setGeminiKey("");
+            setGeminiValid(null);
+            geminiValidation.reset();
+          }}
+          inputValue={geminiKey}
+          onInputChange={(value) => {
+            setGeminiKey(value);
+            setGeminiValid(null);
+            geminiValidation.reset();
+          }}
+          isValid={geminiValid}
+          isValidating={geminiValidation.isPending}
+          validationError={
+            geminiValidation.isError
+              ? geminiValidation.error.message
+              : undefined
+          }
+          onValidate={() => geminiValidation.mutate(geminiKey)}
+          onSave={() => geminiSave.mutate(geminiKey)}
+          isSaving={geminiSave.isPending}
+        />
+
+        <KeyRow
+          label="OpenAI-Compatible"
+          maskedValue={apiKeys.openaiCompatibleApiKey ?? undefined}
+          placeholder="sk-..."
+          isEditing={editingOpenaiCompatible}
+          onEdit={() => setEditingOpenaiCompatible(true)}
+          onCancel={() => {
+            setEditingOpenaiCompatible(false);
+            setOpenaiCompatibleKey("");
+            setOpenaiCompatibleBaseUrl("");
+            setOpenaiCompatibleValid(null);
+            openaiCompatibleValidation.reset();
+          }}
+          inputValue={openaiCompatibleKey}
+          onInputChange={(value) => {
+            setOpenaiCompatibleKey(value);
+            setOpenaiCompatibleValid(null);
+            openaiCompatibleValidation.reset();
+          }}
+          isValid={openaiCompatibleValid}
+          isValidating={openaiCompatibleValidation.isPending}
+          validationError={
+            openaiCompatibleValidation.isError
+              ? openaiCompatibleValidation.error.message
+              : undefined
+          }
+          onValidate={() =>
+            openaiCompatibleValidation.mutate({
+              apiKey: openaiCompatibleKey,
+              baseUrl: openaiCompatibleBaseUrl,
+            })
+          }
+          onSave={() =>
+            openaiCompatibleSave.mutate({
+              key: openaiCompatibleKey,
+              baseUrl: openaiCompatibleBaseUrl,
+            })
+          }
+          isSaving={openaiCompatibleSave.isPending}
+          baseUrlValue={openaiCompatibleBaseUrl}
+          onBaseUrlChange={(value) => {
+            setOpenaiCompatibleBaseUrl(value);
+            setOpenaiCompatibleValid(null);
+            openaiCompatibleValidation.reset();
+          }}
+          showBaseUrl={editingOpenaiCompatible}
+          baseUrlPlaceholder="https://api.openrouter.ai/v1"
         />
       </div>
     </div>

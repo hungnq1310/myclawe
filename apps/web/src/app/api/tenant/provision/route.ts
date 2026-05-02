@@ -163,6 +163,9 @@ export const POST = async (request: NextRequest) => {
       await patchApiKeys(
         tenant.anthropicApiKey,
         tenant.openaiApiKey ?? undefined,
+        tenant.geminiApiKey ?? undefined,
+        tenant.openaiCompatibleApiKey ?? undefined,
+        tenant.openaiCompatibleBaseUrl ?? undefined,
         connection,
       );
       logger.info("API keys patched");

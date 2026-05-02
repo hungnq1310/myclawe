@@ -24,8 +24,15 @@ export default function ApiKeysPage() {
 
   const [anthropicKey, setAnthropicKey] = useState("");
   const [openaiKey, setOpenaiKey] = useState("");
+  const [geminiKey, setGeminiKey] = useState("");
+  const [openaiCompatibleKey, setOpenaiCompatibleKey] = useState("");
+  const [openaiCompatibleBaseUrl, setOpenaiCompatibleBaseUrl] = useState("");
   const [anthropicValid, setAnthropicValid] = useState(false);
   const [openaiValid, setOpenaiValid] = useState<boolean | null>(null);
+  const [geminiValid, setGeminiValid] = useState<boolean | null>(null);
+  const [openaiCompatibleValid, setOpenaiCompatibleValid] = useState<
+    boolean | null
+  >(null);
 
   // Validate Anthropic key
   const anthropicValidation = useMutation({
@@ -67,14 +74,67 @@ export default function ApiKeysPage() {
     },
   });
 
+  // Validate Gemini key
+  const geminiValidation = useMutation({
+    mutationFn: async (apiKey: string) => {
+      const { data } = await apiClient.post<{ valid: boolean; error?: string }>(
+        "/api/tenant/validate-key",
+        { provider: "gemini", apiKey },
+      );
+      if (!data.valid) {
+        throw new Error(data.error || "Invalid API key");
+      }
+      return data;
+    },
+    onSuccess: () => {
+      setGeminiValid(true);
+    },
+    onError: () => {
+      setGeminiValid(false);
+    },
+  });
+
+  // Validate OpenAI-compatible key
+  const openaiCompatibleValidation = useMutation({
+    mutationFn: async (params: { apiKey: string; baseUrl: string }) => {
+      const { data } = await apiClient.post<{ valid: boolean; error?: string }>(
+        "/api/tenant/validate-key",
+        {
+          provider: "openai-compatible",
+          apiKey: params.apiKey,
+          baseUrl: params.baseUrl,
+        },
+      );
+      if (!data.valid) {
+        throw new Error(data.error || "Invalid API key or base URL");
+      }
+      return data;
+    },
+    onSuccess: () => {
+      setOpenaiCompatibleValid(true);
+    },
+    onError: () => {
+      setOpenaiCompatibleValid(false);
+    },
+  });
+
   // Save keys to Convex and patch into squadhub config
   const saveMutation = useMutation({
     mutationFn: async () => {
       await setApiKeys({
         anthropicApiKey: anthropicKey,
         openaiApiKey: openaiKey || undefined,
+        geminiApiKey: geminiKey || undefined,
+        openaiCompatibleApiKey: openaiCompatibleKey || undefined,
+        openaiCompatibleBaseUrl: openaiCompatibleBaseUrl || undefined,
       });
-      await patchApiKeys(anthropicKey, openaiKey || undefined);
+      await patchApiKeys(
+        anthropicKey,
+        openaiKey || undefined,
+        geminiKey || undefined,
+        openaiCompatibleKey || undefined,
+        openaiCompatibleBaseUrl || undefined,
+      );
     },
     onSuccess: () => {
       router.push("/setup/business");
@@ -90,6 +150,21 @@ export default function ApiKeysPage() {
   const handleValidateOpenai = () => {
     if (openaiKey) {
       openaiValidation.mutate(openaiKey);
+    }
+  };
+
+  const handleValidateGemini = () => {
+    if (geminiKey) {
+      geminiValidation.mutate(geminiKey);
+    }
+  };
+
+  const handleValidateOpenaiCompatible = () => {
+    if (openaiCompatibleKey && openaiCompatibleBaseUrl) {
+      openaiCompatibleValidation.mutate({
+        apiKey: openaiCompatibleKey,
+        baseUrl: openaiCompatibleBaseUrl,
+      });
     }
   };
 
@@ -239,6 +314,147 @@ export default function ApiKeysPage() {
             )}
             <p className="text-muted-foreground text-xs">
               Enables image generation. You can add this later in Settings.
+            </p>
+          </div>
+
+          {/* Gemini API Key (optional) */}
+          <div className="space-y-2">
+            <Label htmlFor="gemini-key">
+              Google Gemini API Key{" "}
+              <span className="text-muted-foreground text-xs font-normal">
+                (optional)
+              </span>
+            </Label>
+            <div className="flex gap-2">
+              <Input
+                id="gemini-key"
+                type="password"
+                placeholder="AIza..."
+                value={geminiKey}
+                onChange={(e) => {
+                  setGeminiKey(e.target.value);
+                  setGeminiValid(null);
+                  geminiValidation.reset();
+                }}
+                className="flex-1"
+              />
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={handleValidateGemini}
+                disabled={
+                  !geminiKey ||
+                  geminiValidation.isPending ||
+                  geminiValid === true
+                }
+                className="shrink-0"
+              >
+                {geminiValidation.isPending ? (
+                  <Spinner />
+                ) : geminiValid === true ? (
+                  <CheckCircle2 className="h-4 w-4 text-green-600 dark:text-green-400" />
+                ) : (
+                  "Validate"
+                )}
+              </Button>
+            </div>
+            {geminiValidation.isError && (
+              <p className="text-destructive text-sm">
+                {geminiValidation.error.message}
+              </p>
+            )}
+            {geminiValid === true && (
+              <p className="text-sm text-green-600 dark:text-green-400">
+                API key is valid
+              </p>
+            )}
+            <p className="text-muted-foreground text-xs">
+              Enables Google Gemini models (Gemini 2.5 Flash, Pro). Get your key
+              from{" "}
+              <a
+                href="https://makersuite.google.com/app/apikey"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-foreground underline underline-offset-2"
+              >
+                Google AI Studio
+              </a>
+            </p>
+          </div>
+
+          {/* OpenAI-Compatible API Key (optional) */}
+          <div className="space-y-2">
+            <Label htmlFor="openai-compatible-key">
+              OpenAI-Compatible API Key{" "}
+              <span className="text-muted-foreground text-xs font-normal">
+                (optional)
+              </span>
+            </Label>
+            <Input
+              id="openai-compatible-key"
+              type="password"
+              placeholder="sk-..."
+              value={openaiCompatibleKey}
+              onChange={(e) => {
+                setOpenaiCompatibleKey(e.target.value);
+                setOpenaiCompatibleValid(null);
+                openaiCompatibleValidation.reset();
+              }}
+              className="mb-2"
+            />
+            <Input
+              id="openai-compatible-base-url"
+              type="text"
+              placeholder="https://api.openrouter.ai/v1"
+              value={openaiCompatibleBaseUrl}
+              onChange={(e) => {
+                setOpenaiCompatibleBaseUrl(e.target.value);
+                setOpenaiCompatibleValid(null);
+                openaiCompatibleValidation.reset();
+              }}
+              className="mb-2"
+            />
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={handleValidateOpenaiCompatible}
+              disabled={
+                !openaiCompatibleKey ||
+                !openaiCompatibleBaseUrl ||
+                openaiCompatibleValidation.isPending ||
+                openaiCompatibleValid === true
+              }
+              className="w-full sm:w-auto"
+            >
+              {openaiCompatibleValidation.isPending ? (
+                <>
+                  <Spinner />
+                  Validating...
+                </>
+              ) : openaiCompatibleValid === true ? (
+                <>
+                  <CheckCircle2 className="mr-2 h-4 w-4 text-green-600 dark:text-green-400" />
+                  Validated
+                </>
+              ) : (
+                "Validate"
+              )}
+            </Button>
+            {openaiCompatibleValidation.isError && (
+              <p className="text-destructive text-sm">
+                {openaiCompatibleValidation.error.message}
+              </p>
+            )}
+            {openaiCompatibleValid === true && (
+              <p className="text-sm text-green-600 dark:text-green-400">
+                API key and base URL are valid
+              </p>
+            )}
+            <p className="text-muted-foreground text-xs">
+              For OpenRouter, local LLMs, or other OpenAI-compatible providers.
+              Enter both the API key and base URL.
             </p>
           </div>
         </div>

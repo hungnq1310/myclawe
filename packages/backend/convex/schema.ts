@@ -46,6 +46,16 @@ export default defineSchema({
     efsAccessPointId: v.optional(v.string()),
     anthropicApiKey: v.optional(v.string()),
     openaiApiKey: v.optional(v.string()),
+    geminiApiKey: v.optional(v.string()),
+    openaiCompatibleApiKey: v.optional(v.string()),
+    openaiCompatibleBaseUrl: v.optional(v.string()),
+    defaultProvider: v.optional(
+      v.union(
+        v.literal("anthropic"),
+        v.literal("gemini"),
+        v.literal("openai-compatible"),
+      ),
+    ),
     settings: v.optional(
       v.object({
         timezone: v.optional(v.string()),

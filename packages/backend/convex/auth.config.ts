@@ -1,6 +1,3 @@
-// Default: NextAuth (local dev / self-hosted).
-// Cloud deployments: scripts/convex-deploy.sh overwrites this with auth.config.cognito.ts.
-
 import type { AuthConfig } from "convex/server";
 
 export default {

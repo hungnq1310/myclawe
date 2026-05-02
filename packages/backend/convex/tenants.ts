@@ -169,6 +169,16 @@ export const setApiKeys = mutation({
     machineToken: v.optional(v.string()),
     anthropicApiKey: v.optional(v.string()),
     openaiApiKey: v.optional(v.string()),
+    geminiApiKey: v.optional(v.string()),
+    openaiCompatibleApiKey: v.optional(v.string()),
+    openaiCompatibleBaseUrl: v.optional(v.string()),
+    defaultProvider: v.optional(
+      v.union(
+        v.literal("anthropic"),
+        v.literal("gemini"),
+        v.literal("openai-compatible"),
+      ),
+    ),
   },
   handler: async (ctx, args) => {
     const tenantId = await resolveTenantId(ctx, args);
@@ -183,6 +193,18 @@ export const setApiKeys = mutation({
     }
     if (args.openaiApiKey !== undefined) {
       patch.openaiApiKey = args.openaiApiKey;
+    }
+    if (args.geminiApiKey !== undefined) {
+      patch.geminiApiKey = args.geminiApiKey;
+    }
+    if (args.openaiCompatibleApiKey !== undefined) {
+      patch.openaiCompatibleApiKey = args.openaiCompatibleApiKey;
+    }
+    if (args.openaiCompatibleBaseUrl !== undefined) {
+      patch.openaiCompatibleBaseUrl = args.openaiCompatibleBaseUrl;
+    }
+    if (args.defaultProvider !== undefined) {
+      patch.defaultProvider = args.defaultProvider;
     }
 
     await ctx.db.patch(tenantId, patch);
@@ -201,14 +223,29 @@ export const getApiKeys = query({
       .first();
 
     if (!membership)
-      return { anthropicApiKey: undefined, openaiApiKey: undefined };
+      return {
+        anthropicApiKey: undefined,
+        openaiApiKey: undefined,
+        geminiApiKey: undefined,
+        openaiCompatibleApiKey: undefined,
+        openaiCompatibleBaseUrl: undefined,
+        defaultProvider: undefined,
+      };
 
     const tenant = await ctx.db
       .query("tenants")
       .withIndex("by_account", (q) => q.eq("accountId", membership.accountId))
       .first();
 
-    if (!tenant) return { anthropicApiKey: undefined, openaiApiKey: undefined };
+    if (!tenant)
+      return {
+        anthropicApiKey: undefined,
+        openaiApiKey: undefined,
+        geminiApiKey: undefined,
+        openaiCompatibleApiKey: undefined,
+        openaiCompatibleBaseUrl: undefined,
+        defaultProvider: undefined,
+      };
 
     const mask = (key: string | undefined) => {
       if (!key) return undefined;
@@ -219,6 +256,10 @@ export const getApiKeys = query({
     return {
       anthropicApiKey: mask(tenant.anthropicApiKey),
       openaiApiKey: mask(tenant.openaiApiKey),
+      geminiApiKey: mask(tenant.geminiApiKey),
+      openaiCompatibleApiKey: mask(tenant.openaiCompatibleApiKey),
+      openaiCompatibleBaseUrl: tenant.openaiCompatibleBaseUrl,
+      defaultProvider: tenant.defaultProvider ?? "anthropic",
     };
   },
 });

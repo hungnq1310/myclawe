@@ -83,12 +83,19 @@ export async function removeTelegramBot() {
  * Patch API keys into squadhub gateway config via patchConfig.
  * Sets keys as env vars in the config — the gateway resolves these
  * as fallback credentials for each provider.
+ *
+ * Also configures provider settings in models.config for Gemini
+ * and OpenAI-compatible providers.
  */
 export async function patchApiKeys(
   anthropicApiKey?: string,
   openaiApiKey?: string,
+  geminiApiKey?: string,
+  openaiCompatibleApiKey?: string,
+  openaiCompatibleBaseUrl?: string,
   connection?: SquadhubConnection,
 ) {
+  const conn = connection ?? getConnection();
   const env: Record<string, string> = {};
 
   if (anthropicApiKey) {
@@ -97,8 +104,82 @@ export async function patchApiKeys(
   if (openaiApiKey) {
     env.OPENAI_API_KEY = openaiApiKey;
   }
+  if (geminiApiKey) {
+    env.GEMINI_API_KEY = geminiApiKey;
+  }
+  if (openaiCompatibleApiKey) {
+    env.OPENAI_COMPATIBLE_KEY = openaiCompatibleApiKey;
+  }
+  if (openaiCompatibleBaseUrl) {
+    env.OPENAI_COMPATIBLE_BASE_URL = openaiCompatibleBaseUrl;
+  }
 
   if (Object.keys(env).length === 0) return;
 
-  return patchConfig(connection ?? getConnection(), { env });
+  await patchConfig(conn, { env });
+
+  const providersConfig: Record<string, unknown> = {};
+
+  if (geminiApiKey) {
+    providersConfig.gemini = {
+      baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai",
+      apiKey: "${GEMINI_API_KEY}",
+      models: [
+        {
+          id: "gemini-2.5-flash",
+          name: "Gemini 2.5 Flash",
+          api: "openai-completions",
+          reasoning: true,
+          input: ["text", "image"],
+          cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+          contextWindow: 1048576,
+          maxTokens: 65536,
+        },
+        {
+          id: "gemini-2.5-pro",
+          name: "Gemini 2.5 Pro",
+          api: "openai-completions",
+          reasoning: true,
+          input: ["text", "image"],
+          cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+          contextWindow: 1048576,
+          maxTokens: 65536,
+        },
+      ],
+    };
+  }
+
+  if (openaiCompatibleApiKey && openaiCompatibleBaseUrl) {
+    const providerId = "openai-custom";
+    providersConfig[providerId] = {
+      baseUrl: "${OPENAI_COMPATIBLE_BASE_URL}",
+      apiKey: "${OPENAI_COMPATIBLE_KEY}",
+      models: [
+        {
+          id: "gpt-4o",
+          name: "GPT-4o",
+          api: "openai-completions",
+          input: ["text", "image"],
+          cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+          contextWindow: 128000,
+          maxTokens: 4096,
+        },
+        {
+          id: "gpt-4o-mini",
+          name: "GPT-4o Mini",
+          api: "openai-completions",
+          input: ["text", "image"],
+          cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+          contextWindow: 128000,
+          maxTokens: 16384,
+        },
+      ],
+    };
+  }
+
+  if (Object.keys(providersConfig).length > 0) {
+    await patchConfig(conn, {
+      models: { providers: providersConfig },
+    });
+  }
 }
